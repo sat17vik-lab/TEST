@@ -1,55 +1,63 @@
 # Code Review & Debug Squad
 
-A Streamlit code assistant that coordinates focused Python agents for bug
-finding, style review, code fixing, test generation, test execution, and code
-explanation. The agents use a small ChromaDB knowledge base to retrieve Python
-guidance before responding.
+A Streamlit code assistant that uses four collaborating agents, powered by your local Ollama model `qwen2.5-coder:7b`. Nothing is sent to a hosted LLM provider.
 
-## Requirements
+## 1. Prepare Ollama
 
-- Python 3.10 or newer
-- [Ollama](https://ollama.com/) installed and running
-- The `qwen2.5-coder:7b` model pulled locally
-
-## Run locally
-
-From this project folder, create and activate a virtual environment, then run:
+Open PowerShell and make sure the model is available:
 
 ```powershell
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
 ollama pull qwen2.5-coder:7b
+ollama list
+```
+
+Keep the Ollama app running. If its local service is not already running, start it in a separate terminal:
+
+```powershell
 ollama serve
 ```
 
-In a second terminal with the environment activated, initialize the local
-knowledge base and start the app:
+Ollama's default local endpoint is `http://localhost:11434`.
+
+## 2. Install and launch the app
+
+From the project folder, run:
 
 ```powershell
-python -c "from rag.knowledge_base import KnowledgeBase; KnowledgeBase().add_documents()"
-streamlit run app.py
+py -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+streamlit run streamlit_app.py
 ```
 
-The app opens in your browser. Paste Python code, choose the kind of review,
-and select **Run review**. `coordinator.py` can also be run directly for a
-terminal demonstration.
+The **Use Ollama agents** option is on by default. To use a different local Ollama model or endpoint, set these optional variables before launching:
 
-## Project layout
+```powershell
+$env:OLLAMA_MODEL = "qwen2.5-coder:7b"
+$env:OLLAMA_HOST = "http://localhost:11434"
+streamlit run streamlit_app.py
+```
 
-- `app.py` - Streamlit interface
-- `coordinator.py` - intent routing and agent orchestration
-- `agents/` - bug finder, style/lint, fixer, test writer, and intent router
-- `rag/` - local ChromaDB knowledge base and retriever
-- `utils/expected_result_validator.py` - compares results for functions with
-  registered reference implementations
-- `data/chroma_db/` - persisted local vector database
+The app's offline option uses lightweight static checks and a runtime smoke check; it does not generate a model-based fix or assertion tests.
 
-## Execution note
+## Agent workflow
 
-Generated test calls run in a separate Python process with a time limit, but
-that process is not isolated by an operating-system security sandbox. Review
-code before running it and do not submit untrusted code on a machine with
-sensitive files or credentials. Expected-result checks are available only for
-functions with a trusted reference implementation registered in the validator;
-other function results are reported as unverified.
+CrewAI orchestrates the agents with a sequential process. Each agent uses the local Ollama model, and later tasks receive previous findings as context:
+
+1. **Bug finder** reviews logic, edge cases, and runtime risks. Basic AST checks add concrete findings.
+2. **Style/lint agent** checks naming, readability, and Python conventions. Basic style checks supplement its review.
+3. **Fixer** returns corrected Python and a short summary based on the reviews.
+4. **Test writer** generates assertion-based checks for the corrected code; the runner executes them and displays the output.
+
+The review page provides separate agent tabs, a consolidated test result, and a download button for the corrected code. The crew and task definitions live in `review_engine.py` so the agent roles and handoffs are visible for the project demo.
+
+## Execution safety
+
+The demo runner uses a temporary directory, isolated Python mode, a minimal environment, captured output, and a five-second timeout. This is **not a secure sandbox**: arbitrary Python can still access host resources. Only run code you trust. For public submissions, execute code in a hardened container or dedicated sandbox service with network disabled and CPU, memory, filesystem, and process limits.
+
+## Project files
+
+- `streamlit_app.py` — Streamlit interface
+- `review_engine.py` — CrewAI agents and tasks, Ollama configuration, static checks, and demo runner
+- `.streamlit/config.toml` — light/dark app theme
+- `requirements.txt` — Streamlit and CrewAI with Ollama/LiteLLM support
