@@ -1,4 +1,4 @@
-# Code Review & Debug Squad
+
 
 A Streamlit code assistant that uses four collaborating agents, powered by your local Ollama model `qwen2.5-coder:7b`. Nothing is sent to a hosted LLM provider.
 
